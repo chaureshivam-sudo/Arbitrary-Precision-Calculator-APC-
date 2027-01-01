@@ -1,0 +1,142 @@
+
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "mul.h"
+#include "common.h"
+#include "add.h"
+
+// Free temporary DLL
+static void free_list(Dlist **head, Dlist **tail)
+{
+    Dlist *temp;
+
+    while(*head != NULL)
+    {
+        temp = *head;
+        *head = (*head)->next;
+        free(temp);
+    }
+
+    *tail = NULL;
+}
+
+
+// Multiply first number with one digit
+static int multiply_digit(Dlist *tail1, int digit, int zeros,
+                          Dlist **head, Dlist **tail)
+{
+    int res;
+    int carry = 0;
+
+    Dlist *temp = tail1;
+
+    // Multiply from right to left
+    while(temp != NULL)
+    {
+        res = (temp->data * digit) + carry;
+
+        if(insert_first(head, tail, res % 10) == FAILURE)
+            return FAILURE;
+
+        carry = res / 10;
+
+        temp = temp->prev;
+    }
+
+    // Insert remaining carry
+    if(carry != 0)
+    {
+        if(insert_first(head, tail, carry) == FAILURE)
+            return FAILURE;
+    }
+
+    // Add positional zeros
+    while(zeros > 0)
+    {
+        if(insert_last(head, tail, 0) == FAILURE)
+            return FAILURE;
+
+        zeros--;
+    }
+
+    return SUCCESS;
+}
+
+
+// Multiplication function
+int multiplication(Dlist *tail1, Dlist *tail2,
+                   Dlist **head_res, Dlist **tail_res)
+{
+    Dlist *r1_head = NULL;
+    Dlist *r1_tail = NULL;
+
+    Dlist *r2_head = NULL;
+    Dlist *r2_tail = NULL;
+
+    Dlist *r3_head = NULL;
+    Dlist *r3_tail = NULL;
+
+    Dlist *t2 = tail2;
+
+    int zeros = 0;
+
+    // Traverse second number from right to left
+    while(t2 != NULL)
+    {
+        // Calculate partial product and store in r2
+        if(multiply_digit(tail1, t2->data, zeros,
+                          &r2_head, &r2_tail) == FAILURE)
+        {
+            free_list(&r1_head, &r1_tail);
+            free_list(&r2_head, &r2_tail);
+            free_list(&r3_head, &r3_tail);
+            return FAILURE;
+        }
+
+        // First partial product becomes r1
+        if(r1_head == NULL)
+        {
+            r1_head = r2_head;
+            r1_tail = r2_tail;
+
+            r2_head = NULL;
+            r2_tail = NULL;
+        }
+        else
+        {
+            // Add r1 and r2 using existing addition function
+            if(addition(r1_tail, r2_tail,
+                        &r3_head, &r3_tail) == FAILURE)
+            {
+                free_list(&r1_head, &r1_tail);
+                free_list(&r2_head, &r2_tail);
+                free_list(&r3_head, &r3_tail);
+                return FAILURE;
+            }
+
+            // Free old r1 and r2
+            free_list(&r1_head, &r1_tail);
+            free_list(&r2_head, &r2_tail);
+
+            // Transfer r3 into r1
+            r1_head = r3_head;
+            r1_tail = r3_tail;
+
+            r3_head = NULL;
+            r3_tail = NULL;
+        }
+
+        // Move to previous digit of second number
+        t2 = t2->prev;
+
+        // Increase decimal position
+        zeros++;
+    }
+
+    // Transfer final result from r1
+    *head_res = r1_head;
+    *tail_res = r1_tail;
+
+    return SUCCESS;
+}
